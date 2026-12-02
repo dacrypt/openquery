@@ -6,20 +6,28 @@
 
 ## Resumen y recomendación
 
-**Recomendación: adoptarlo como backend opcional por fuente, no como navegador por defecto.**
+**Recomendación: no activarlo para ninguna fuente todavía. Mantener la integración como
+backend opcional y apagado, y decidir con una medición desde la red habitual del proyecto.**
 
-- Patchright (Chromium) sigue siendo el backend por defecto. Camoufox se activa sólo para las
-  fuentes públicas donde el WAF rechaza a Chromium automatizado y **no** hay CAPTCHA ni login.
+- En la evaluación hecha (5 fuentes marcadas como "bloqueadas por WAF", ver
+  [Evaluación de las fuentes candidatas](#evaluación-de-las-fuentes-candidatas)) Camoufox
+  **no desbloqueó ninguna**: ningún bloqueo dependía de la huella del navegador. Uno era un
+  CAPTCHA, dos son certificados mal configurados en el servidor y dos son cortes de conexión
+  a nivel de red/IP.
+- Esa medición se hizo desde una IP de centro de datos, probablemente fuera de Colombia. Antes
+  de decidir, conviene repetirla desde la red donde se generó `docs/test_results.md` con
+  `uv run python tests/e2e/probe_browser_backends.py`. Si allí tampoco hay ninguna fuente que
+  cargue con Camoufox y no con Chromium, lo coherente es **no mergear el extra** (o retirarlo):
+  el coste no se justifica sólo "por si acaso".
+- Si se adopta: Patchright (Chromium) sigue siendo el backend por defecto, y Camoufox se activa
+  sólo para fuentes públicas donde se haya medido que el WAF rechaza a Chromium automatizado
+  y **no** hay CAPTCHA ni login.
 - La integración funciona con el navegador real: carga la página pública de la SIC
   (`co.recalls`) y obtiene el **mismo DOM** que Chromium (ver
   [Qué se probó](#qué-se-probó-y-qué-no)). Lo que **no** se ha demostrado es que desbloquee
-  ninguna fuente hoy bloqueada por WAF: eso hay que evaluarlo fuente por fuente antes de
-  marcar nada como "arreglado con Camoufox".
+  ninguna fuente hoy bloqueada (ver arriba).
 - Cuesta más que el backend actual: ~2,4 GB en disco y consultas unas 3 veces más lentas
   en la medición hecha (12,8 s frente a 4,5 s en `co.recalls`).
-- Si tras esa evaluación no desbloquea ninguna de las fuentes candidatas, lo razonable es
-  retirar el extra: el coste de mantenimiento (segundo motor, binario aparte, pin de
-  Playwright) no se justifica sólo "por si acaso".
 
 ## Qué es
 
@@ -116,13 +124,35 @@ Comportamiento:
   auditoría conserva capturas y logs, pero el PDF no se genera (se registra un aviso).
 - **API asíncrona**: OpenQuery sólo usa la API síncrona.
 
-### Fuentes candidatas a evaluar (no verificadas)
+## Evaluación de las fuentes candidatas
 
-Marcadas en `docs/test_results.md` como bloqueadas por WAF/403 **sin** CAPTCHA: `co.adres`,
-`co.colpensiones`, `co.libreta_militar`, `co.ruaf`, `co.rethus`, `co.seguridad_social`,
-`co.inpec`. Para cada una: revisar antes sus condiciones de uso y `robots.txt`, comprobar que
-el bloqueo no es por IP, y probar con una consulta puntual. Si aparece CAPTCHA o login,
-se documenta como no soportada y se deja como está.
+Las fuentes marcadas en `docs/test_results.md` como bloqueadas por WAF/403 se revisaron el
+2026-12-02. `co.colpensiones` y `co.ruaf` declaran CAPTCHA, así que quedan fuera (no
+soportadas). Para las otras cinco se cargó **una vez por motor** su página de consulta, **sin
+rellenar ni enviar formularios y sin datos personales**, con 8–10 s entre cargas, tras revisar
+su `robots.txt` (ninguna lo publica salvo error de conexión).
+
+| Fuente | Chromium | Camoufox | Causa | ¿Ayuda Camoufox? |
+|---|---|---|---|---|
+| `co.adres` | Carga (200) | Carga (200) | Sin bloqueo desde esta IP; la página lleva **reCAPTCHA Enterprise** | No: fuente con CAPTCHA, **no soportada** con Camoufox |
+| `co.libreta_militar` | `ERR_CERT_AUTHORITY_INVALID` | No carga | El servidor no envía el intermedio de Sectigo (`Sectigo Public Server Authentication CA DV R36`) | No: error de configuración del servidor |
+| `co.inpec` | `ERR_CERT_AUTHORITY_INVALID` | No carga | El servidor envía como intermedio un `Let's Encrypt Authority X3` caducado en 2021 en vez del de DigiCert | No: error de configuración del servidor |
+| `co.rethus` | `ERR_CONNECTION_RESET` | No carga | El servidor corta la conexión TCP/TLS antes de cualquier HTTP (también con `curl`) | No: bloqueo de red/IP, no de huella |
+| `co.seguridad_social` | `ERR_CONNECTION_RESET` | No carga | Ídem | No: bloqueo de red/IP, no de huella |
+
+Notas:
+
+- Los "No carga" de Camoufox aparecían como `502 upstream request failed`: es la pasarela de
+  salida del entorno de evaluación, que responde así cuando falla la conexión con el servidor.
+  La causa de fondo se confirmó con `curl` y `openssl s_client`.
+- Los certificados incompletos son un riesgo **mayor** con Firefox que con Chromium: Chromium a
+  veces completa la cadena descargando el intermedio (AIA) y Firefox no. Para esas dos fuentes
+  la solución, si los sitios no lo corrigen, es de TLS (p. ej. añadir el intermedio que falta),
+  no de navegador.
+- `co.adres` declara `requires_captcha=False` en su `SourceMeta`, pero su código llama al
+  resolvedor de reCAPTCHA y la página lo carga. El metadato está desactualizado.
+- Los cortes de conexión pueden ser geobloqueos. Desde una IP colombiana el resultado puede ser
+  otro: hay que repetir la medición con `tests/e2e/probe_browser_backends.py`.
 
 ## Comparación
 
@@ -233,9 +263,13 @@ Salvedades de la prueba:
   actual. Es un fallo previo, ajeno a este cambio, y por eso la prueba de humo no comprueba
   el número de campañas.
 
+- Carga de las páginas de las cinco fuentes candidatas con ambos motores (ver
+  [Evaluación de las fuentes candidatas](#evaluación-de-las-fuentes-candidatas)).
+
 No probado:
 
-- Que Camoufox desbloquee alguna de las fuentes candidatas (no se consultó ninguna).
+- Esa misma evaluación desde una IP colombiana o desde la red habitual del proyecto.
+- Consultas completas (con documento) a las fuentes candidatas: no se enviaron formularios.
 - `headless=virtual`, `geoip`, `humanize`, `OPENQUERY_PROXY_URL` y la imagen Docker.
 
 La documentación de `camoufox.com` no era accesible; lo aquí descrito sale del README de

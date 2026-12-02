@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`BrowserManager(backend="camoufox")`). Patchright stays the default and is used as fallback
   when Camoufox (package, browser binary or fingerprint model) is not installed. CAPTCHA auto-solving is not wired
   to this backend. Evaluation report and recommendation in `docs/camoufox.md`.
+- `tests/e2e/probe_browser_backends.py`: loads the landing page of WAF-blocked sources once per
+  browser backend (no form submission, no personal data) to decide whether Camoufox helps.
 
 ## [0.9.0] - 2026-04-03
 
