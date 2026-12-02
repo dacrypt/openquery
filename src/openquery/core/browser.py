@@ -4,6 +4,12 @@ Uses Patchright — a drop-in Playwright replacement that patches Chrome DevTool
 Protocol leaks to avoid WAF/bot detection. Falls back to Playwright if
 Patchright is not installed.
 
+An optional Camoufox backend (hardened Firefox, ``pip install "openquery[camoufox]"``)
+can be selected globally (``OPENQUERY_BROWSER_BACKEND=camoufox``), per source
+(``OPENQUERY_BROWSER_BACKEND_OVERRIDES="co.adres=camoufox"``) or in code
+(``BrowserManager(backend="camoufox")``). If Camoufox is not installed the
+default backend is used instead. See docs/camoufox.md.
+
 Provides two patterns:
 1. DOM scraping — navigate, fill forms, parse elements (SIMIT pattern)
 2. Browser fetch — use page.evaluate(fetch()) to make API calls with WAF cookies (RUNT pattern)
@@ -14,10 +20,20 @@ from __future__ import annotations
 import json
 import logging
 import random
+from collections.abc import Iterator
 from contextlib import contextmanager
+from contextvars import ContextVar
 from typing import Any
 
 logger = logging.getLogger(__name__)
+
+BACKEND_PATCHRIGHT = "patchright"
+BACKEND_CAMOUFOX = "camoufox"
+BROWSER_BACKENDS = (BACKEND_PATCHRIGHT, BACKEND_CAMOUFOX)
+
+# Name of the source being queried (set by the CLI / API dispatchers) so that
+# per-source backend overrides can be applied without touching every source.
+_current_source: ContextVar[str] = ContextVar("openquery_current_source", default="")
 
 # Stealth launch args — reduce headless browser detection
 _STEALTH_ARGS = [
@@ -99,6 +115,107 @@ def _get_sync_playwright():
         from playwright.sync_api import sync_playwright
 
         return sync_playwright
+
+
+def _get_camoufox() -> Any | None:
+    """Get the sync ``Camoufox`` launcher, or None if it is not usable.
+
+    Returns None when the optional extra is missing or when the browser binary
+    has not been downloaded (``camoufox fetch``) — a query must never trigger
+    a surprise multi-hundred-MB download.
+    """
+    try:
+        from camoufox.sync_api import Camoufox
+    except ImportError:
+        return None
+
+    import os
+
+    if not os.environ.get("CAMOUFOX_EXECUTABLE_PATH"):
+        try:
+            from camoufox.pkgman import camoufox_path
+
+            camoufox_path(download_if_missing=False)
+        except Exception as e:
+            logger.debug("Camoufox browser binary not available: %s", e)
+            return None
+    return Camoufox
+
+
+@contextmanager
+def source_scope(source_name: str) -> Iterator[None]:
+    """Mark ``source_name`` as the source being queried within the block.
+
+    Lets ``BrowserManager`` apply ``OPENQUERY_BROWSER_BACKEND_OVERRIDES`` for
+    sources that do not pass an explicit ``backend``.
+    """
+    token = _current_source.set(source_name)
+    try:
+        yield
+    finally:
+        _current_source.reset(token)
+
+
+def _parse_backend_overrides(raw: str) -> dict[str, str]:
+    """Parse ``"co.adres=camoufox,co.simit=patchright"`` into a dict."""
+    overrides: dict[str, str] = {}
+    for item in raw.split(","):
+        name, sep, backend = item.partition("=")
+        if sep and name.strip() and backend.strip():
+            overrides[name.strip().lower()] = backend.strip().lower()
+    return overrides
+
+
+def resolve_backend(explicit: str = "", source: str = "") -> str:
+    """Resolve which browser backend to use.
+
+    Precedence: explicit argument > per-source override > global setting.
+    Unknown names fall back to the default backend with a warning.
+
+    Args:
+        explicit: Backend requested in code (``BrowserManager(backend=...)``).
+        source: Source name (e.g. ``co.adres``); defaults to the current ``source_scope``.
+
+    Returns:
+        One of ``BROWSER_BACKENDS``.
+    """
+    from openquery.config import get_settings
+
+    settings = get_settings()
+    source = (source or _current_source.get()).lower()
+    backend = (
+        explicit
+        or _parse_backend_overrides(settings.browser_backend_overrides).get(source, "")
+        or settings.browser_backend
+        or BACKEND_PATCHRIGHT
+    ).strip().lower()
+    if backend not in BROWSER_BACKENDS:
+        logger.warning(
+            "Unknown browser backend %r — using %s (valid: %s)",
+            backend,
+            BACKEND_PATCHRIGHT,
+            ", ".join(BROWSER_BACKENDS),
+        )
+        return BACKEND_PATCHRIGHT
+    return backend
+
+
+def _split_proxy(proxy_url: str) -> dict[str, str]:
+    """Convert a proxy URL into Playwright's proxy dict.
+
+    Firefox ignores credentials embedded in the server URL, so they are moved
+    to the separate ``username`` / ``password`` keys.
+    """
+    from urllib.parse import unquote, urlsplit
+
+    parts = urlsplit(proxy_url)
+    if not parts.username or not parts.hostname:
+        return {"server": proxy_url}
+    host = f"{parts.hostname}:{parts.port}" if parts.port else parts.hostname
+    proxy = {"server": f"{parts.scheme}://{host}", "username": unquote(parts.username)}
+    if parts.password:
+        proxy["password"] = unquote(parts.password)
+    return proxy
 
 
 def _dismiss_cookie_banners(page: Any) -> None:
@@ -196,10 +313,14 @@ class BrowserManager:
         proxy: str = "",
         locale: str = "",
         country: str = "",
+        backend: str = "",
     ) -> None:
         self._headless = headless
         self._timeout = timeout
         self._proxy = proxy
+        self._backend = backend
+        self._active_backend = BACKEND_PATCHRIGHT
+        self._locale_explicit = bool(locale or country)
         # Resolve locale: explicit > country lookup > default en-US
         if locale:
             self._locale = locale
@@ -240,6 +361,63 @@ class BrowserManager:
             "java_script_enabled": True,
         }
 
+    def _build_camoufox_kwargs(self) -> dict[str, Any]:
+        """Build ``Camoufox(...)`` launch kwargs.
+
+        User agent, viewport and screen are deliberately left to Camoufox: its
+        generated fingerprint must stay internally consistent, and overriding
+        them (as the Chromium path does) makes the browser easier to flag.
+        """
+        from openquery.config import get_settings
+
+        settings = get_settings()
+        headless: bool | str = self._headless
+        if self._headless and settings.camoufox_headless.strip().lower() == "virtual":
+            headless = "virtual"  # headed Firefox on Xvfb (Linux only)
+        kwargs: dict[str, Any] = {"headless": headless}
+        if settings.camoufox_humanize:
+            kwargs["humanize"] = True
+        if settings.camoufox_geoip:
+            kwargs["geoip"] = True
+        if self._locale_explicit:
+            kwargs["locale"] = self._locale
+        proxy_url = self._resolve_proxy()
+        if proxy_url:
+            kwargs["proxy"] = _split_proxy(proxy_url)
+            logger.info("Using proxy: %s", kwargs["proxy"]["server"].split("@")[-1])
+        return kwargs
+
+    @contextmanager
+    def _open_context(self) -> Iterator[Any]:
+        """Launch the selected backend and yield a BrowserContext.
+
+        The browser is always closed on exit. Falls back to the default
+        Patchright/Playwright backend when Camoufox is requested but not installed.
+        """
+        if resolve_backend(self._backend) == BACKEND_CAMOUFOX:
+            camoufox_cls = _get_camoufox()
+            if camoufox_cls is not None:
+                logger.debug("Launching Camoufox browser backend")
+                self._active_backend = BACKEND_CAMOUFOX
+                with camoufox_cls(**self._build_camoufox_kwargs()) as browser:
+                    yield browser.new_context()
+                return
+            logger.warning(
+                "Camoufox backend requested but not installed (package or browser binary) "
+                "— falling back to %s. "
+                'Install with: pip install "openquery[camoufox]" && camoufox fetch',
+                BACKEND_PATCHRIGHT,
+            )
+
+        self._active_backend = BACKEND_PATCHRIGHT
+        sync_playwright = _get_sync_playwright()
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(**self._build_launch_kwargs())
+            try:
+                yield browser.new_context(**self._build_context_kwargs())
+            finally:
+                browser.close()
+
     @contextmanager
     def sync_context(self):
         """Yield a raw browser context within a managed stealth browser.
@@ -249,18 +427,10 @@ class BrowserManager:
         callers are responsible for page navigation and post-goto handling.
 
         Yields:
-            A Playwright/Patchright BrowserContext object.
+            A Playwright-compatible BrowserContext object.
         """
-        sync_playwright = _get_sync_playwright()
-        launch_kwargs = self._build_launch_kwargs()
-
-        with sync_playwright() as pw:
-            browser = pw.chromium.launch(**launch_kwargs)
-            try:
-                context = browser.new_context(**self._build_context_kwargs())
-                yield context
-            finally:
-                browser.close()
+        with self._open_context() as context:
+            yield context
 
     @contextmanager
     def page(self, url: str | None = None, wait_until: str = "domcontentloaded"):
@@ -270,6 +440,7 @@ class BrowserManager:
         - Waits for Cloudflare/Imperva challenges to resolve
         - Dismisses cookie consent banners
         - Attempts auto-CAPTCHA solving if a solver is configured
+          (default backend only — never with Camoufox)
 
         Args:
             url: If provided, navigates to this URL (useful for acquiring WAF cookies).
@@ -278,21 +449,18 @@ class BrowserManager:
         Yields:
             A Playwright/Patchright Page object.
         """
-        sync_playwright = _get_sync_playwright()
-        launch_kwargs = self._build_launch_kwargs()
+        with self._open_context() as context:
+            pg = context.new_page()
+            pg.set_default_timeout(self._timeout * 1000)
 
-        with sync_playwright() as pw:
-            browser = pw.chromium.launch(**launch_kwargs)
-            try:
-                context = browser.new_context(**self._build_context_kwargs())
-                pg = context.new_page()
-                pg.set_default_timeout(self._timeout * 1000)
-
-                if url:
-                    logger.info("Navigating to %s", url)
-                    pg.goto(url, wait_until=wait_until, timeout=self._timeout * 1000)
-                    _wait_for_challenges(pg)
-                    _dismiss_cookie_banners(pg)
+            if url:
+                logger.info("Navigating to %s", url)
+                pg.goto(url, wait_until=wait_until, timeout=self._timeout * 1000)
+                _wait_for_challenges(pg)
+                _dismiss_cookie_banners(pg)
+                # The Camoufox backend is for CAPTCHA-free public pages only:
+                # auto-solving is intentionally not wired to it (docs/camoufox.md).
+                if self._active_backend != BACKEND_CAMOUFOX:
                     try:
                         from openquery.core.captcha_middleware import solve_page_captchas
 
@@ -300,9 +468,7 @@ class BrowserManager:
                     except Exception:
                         logger.debug("Auto-CAPTCHA: no captcha or no solver configured")
 
-                yield pg
-            finally:
-                browser.close()
+            yield pg
 
     def browser_fetch(
         self,

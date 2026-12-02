@@ -75,14 +75,17 @@ def query_cmd(
 
     start = time.monotonic()
     try:
-        result = src.query(
-            QueryInput(
-                document_type=doc_type,
-                document_number=doc_number,
-                extra=extra_dict,
-                audit=audit,
+        from openquery.core.browser import source_scope
+
+        with source_scope(meta.name):
+            result = src.query(
+                QueryInput(
+                    document_type=doc_type,
+                    document_number=doc_number,
+                    extra=extra_dict,
+                    audit=audit,
+                )
             )
-        )
     except Exception as e:
         console.print(f"[red]Error:[/red] {e}")
         raise typer.Exit(1) from e

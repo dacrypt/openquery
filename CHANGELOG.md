@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Optional Camoufox browser backend** (`pip install "openquery[camoufox]"` + `camoufox fetch`):
+  hardened Firefox selectable globally (`OPENQUERY_BROWSER_BACKEND=camoufox`), per source
+  (`OPENQUERY_BROWSER_BACKEND_OVERRIDES="co.adres=camoufox"`) or in code
+  (`BrowserManager(backend="camoufox")`). Patchright stays the default and is used as fallback
+  when Camoufox (package or browser binary) is not installed. CAPTCHA auto-solving is not wired
+  to this backend. Evaluation report and recommendation in `docs/camoufox.md`.
+
 ## [0.9.0] - 2026-04-03
 
 ### Added
