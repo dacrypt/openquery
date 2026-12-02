@@ -53,6 +53,9 @@ class Settings(BaseSettings):
     camoufox_humanize: bool = False  # human-like cursor movement
     camoufox_geoip: bool = False  # match locale/timezone to the exit IP (needs geoip extra)
     camoufox_headless: str = ""  # "virtual" = headed Firefox on Xvfb (Linux servers)
+    # Identity OS: "linux"/"windows"/"macos"; empty = Camoufox's real-world mix.
+    # Matching the host OS avoids canvas/WebGL noise (see docs/camoufox.md).
+    camoufox_os: str = ""
 
     # Proxy — residential/rotating proxy for WAF bypass
     proxy_url: str = ""  # e.g. http://user:pass@proxy.example.com:8080

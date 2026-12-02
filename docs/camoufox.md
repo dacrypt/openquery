@@ -10,10 +10,13 @@
 
 - Patchright (Chromium) sigue siendo el backend por defecto. Camoufox se activa sólo para las
   fuentes públicas donde el WAF rechaza a Chromium automatizado y **no** hay CAPTCHA ni login.
-- La integración de este PR está probada con mocks y contra la API real del paquete, pero
-  **no se pudo lanzar el navegador real en el entorno donde se escribió** (ver
-  [Qué se probó](#qué-se-probó-y-qué-no)). Antes de marcar ninguna fuente como "arreglada con
-  Camoufox" hay que correr la prueba de humo y evaluar fuente por fuente.
+- La integración funciona con el navegador real: carga la página pública de la SIC
+  (`co.recalls`) y obtiene el **mismo DOM** que Chromium (ver
+  [Qué se probó](#qué-se-probó-y-qué-no)). Lo que **no** se ha demostrado es que desbloquee
+  ninguna fuente hoy bloqueada por WAF: eso hay que evaluarlo fuente por fuente antes de
+  marcar nada como "arreglado con Camoufox".
+- Cuesta más que el backend actual: ~2,4 GB en disco y consultas unas 3 veces más lentas
+  en la medición hecha (12,8 s frente a 4,5 s en `co.recalls`).
 - Si tras esa evaluación no desbloquea ninguna de las fuentes candidatas, lo razonable es
   retirar el extra: el coste de mantenimiento (segundo motor, binario aparte, pin de
   Playwright) no se justifica sólo "por si acaso".
@@ -71,12 +74,22 @@ Selección, de mayor a menor precedencia:
 | `OPENQUERY_CAMOUFOX_HUMANIZE` | `false` | `humanize=True` |
 | `OPENQUERY_CAMOUFOX_GEOIP` | `false` | `geoip=True` (locale/zona horaria según IP de salida) |
 | `OPENQUERY_CAMOUFOX_HEADLESS` | vacío | `virtual` = Firefox con ventana sobre Xvfb (sólo Linux) |
+| `OPENQUERY_CAMOUFOX_OS` | vacío | SO de la identidad (`linux`, `windows`, `macos`); vacío = mezcla de Camoufox |
 
 Comportamiento:
 
-- **Caída automática**: si el paquete no está instalado **o** el binario no se ha descargado,
-  se registra un aviso y se usa el backend actual. Una consulta nunca dispara una descarga.
-  Un nombre de backend desconocido también cae a `patchright`.
+- **Caída automática**: si el paquete no está instalado, o no se han descargado el binario o
+  el modelo de huellas (`fpgen`, ambos con `camoufox fetch`), se registra un aviso y se usa el
+  backend actual. Así una consulta nunca dispara una descarga (Camoufox por sí solo sí lo
+  haría en el primer lanzamiento). Un nombre de backend desconocido también cae a `patchright`.
+- **Identidad por lanzamiento**: cada consulta sortea una identidad nueva, incluido el SO
+  (en la prueba salieron Linux y macOS seguidos). Si el SO no coincide con el del servidor,
+  Camoufox añade ruido a canvas/WebGL y avisa (`LeakWarning`) de que eso lo hace parecer un
+  Firefox "endurecido" (tipo Tor/LibreWolf). En un servidor Linux conviene
+  `OPENQUERY_CAMOUFOX_OS=linux`: verificado que el aviso desaparece.
+- **Zona horaria**: sin `geoip`, el navegador informa la del servidor (`UTC` en la prueba)
+  aunque el locale sea `es-CO`. `OPENQUERY_CAMOUFOX_GEOIP=true` la alinea con la IP de salida
+  (no probado).
 - **No se pisa la huella**: con Camoufox no se fuerzan `user_agent` ni `viewport` (lo que sí
   hace el camino Chromium); una huella incoherente es justo lo que los WAF detectan. El locale
   sólo se pasa si la fuente lo pidió explícitamente (`locale=` / `country=`).
@@ -98,7 +111,8 @@ Comportamiento:
 - **Rotación de identidades o de proxies.** Camoufox genera una huella nueva en cada
   lanzamiento (es su comportamiento por defecto) y su README dice estar pensado para proxies
   rotativos; OpenQuery no añade rotación, pools de proxies ni identidades persistentes.
-- **PDF de evidencia de auditoría**: `page.pdf()` sólo existe en Chromium. Con Camoufox la
+- **PDF de evidencia de auditoría**: `page.pdf()` sólo existe en Chromium
+  (verificado: *"PDF generation is only supported for Headless Chromium"*). Con Camoufox la
   auditoría conserva capturas y logs, pero el PDF no se genera (se registra un aviso).
 - **API asíncrona**: OpenQuery sólo usa la API síncrona.
 
@@ -128,10 +142,16 @@ paquete MIT. rebrowser-patches se solapa con Patchright.
 
 - **Python** ≥ 3.10; depende de `playwright<1.63` (el lock del repo está en 1.58).
 - **Descarga**: `camoufox fetch` baja el build desde los releases de GitHub de
-  `daijro/camoufox` a `~/.cache/camoufox`, con sha256 fijado. Necesita acceso a
-  `api.github.com`; en CI compartido conviene `GITHUB_TOKEN` por el límite de peticiones.
-  **Tamaño del binario: no verificado** (la página de releases no lo lista y la descarga
-  estaba bloqueada en el entorno de evaluación) — medirlo con `du -sh ~/.cache/camoufox`.
+  `daijro/camoufox` a `~/.cache/camoufox` y el modelo de huellas desde
+  `scrapfly/fingerprint-generator`. Necesita `api.github.com` (de ahí saca el sha256 del zip)
+  y `github.com`; en CI compartido conviene `GITHUB_TOKEN` por el límite de peticiones.
+  **Tamaño medido**: zip de Linux x86_64 de **1,30 GB** (1.303.577.033 bytes);
+  **2,4 GB** instalado. El modelo `fpgen` ocupa 1,6 MB.
+- **TLS detrás de un proxy que inspecciona HTTPS**: Firefox usa su propio almacén de
+  certificados (NSS), no el del sistema, así que una CA corporativa instalada en el SO no
+  basta (Chromium sí la acepta). Se resuelve con la política de empresa `Certificates.Install`
+  en `distribution/policies.json` del navegador. Ocurrió en el entorno de evaluación
+  (`SEC_ERROR_UNKNOWN_ISSUER`), no con la SIC, cuya cadena de certificados es correcta.
 - **Servidor Linux sin pantalla**: `headless=True` funciona sin X. La alternativa
   `OPENQUERY_CAMOUFOX_HEADLESS=virtual` necesita `Xvfb` y `setpriv` (util-linux) y dibuja por
   software (sin GPU).
@@ -163,40 +183,71 @@ paquete MIT. rebrowser-patches se solapa con Patchright.
   Docker con el binario dentro, hay que incluir el aviso MPL y enlazar a su código fuente.
 - **Diferencias de motor**: selectores y tiempos pensados para Chromium pueden comportarse
   distinto en Firefox; cada fuente que se pase a Camoufox necesita su propia verificación.
+  Ejemplo real: en la página de la SIC, `inner_text("body")` devuelve 43.072 caracteres en
+  Chromium y 4.185 en Camoufox con el **mismo HTML**, porque el `innerText` de Firefox no
+  incluye el texto de las `<option>` de un `<select>`. Una fuente que parsee ese texto
+  funcionaría en un motor y no en el otro.
+- **Rendimiento**: en la medición, la consulta `co.recalls` tardó 12,8 s con Camoufox y
+  4,5 s con Chromium; el lanzamiento en caliente de Camoufox ronda 2,5 s (15,5 s el primero,
+  que incluyó descargar el modelo `fpgen`).
 - **Uso responsable**: es una herramienta anti-detección. Aquí se limita a fuentes públicas del
   proyecto, respetando sus límites de frecuencia y condiciones de uso; si una fuente bloquea de
   forma deliberada (CAPTCHA, login, veto por IP), se respeta y se documenta.
 
 ## Qué se probó y qué no
 
-Probado:
+Entorno: contenedor Linux x86_64 sin pantalla, Python 3.12, `camoufox` 0.5.9, navegador
+`v158.0.1-beta.41`, 2026-12-02.
 
-- `tests/test_browser_camoufox.py` (sin red): selección global / por fuente / explícita,
-  caída cuando falta el paquete o el binario, cierre del navegador ante excepciones, opciones
-  de lanzamiento, separación de credenciales del proxy, y que no se llama al auto-CAPTCHA.
-- Con el paquete real `camoufox` 0.5.9 instalado: los argumentos que construye OpenQuery
-  existen en `camoufox.utils.launch_options`, y la comprobación de binario ausente
-  (`camoufox_path(download_if_missing=False)`) se comporta como se espera.
+Probado con el navegador real:
+
+- Lanzamiento por `BrowserManager(backend="camoufox")` y por
+  `OPENQUERY_BROWSER_BACKEND_OVERRIDES`, en modo `headless=True`: `navigator.webdriver` es
+  `false`, el locale `es-CO` se respeta, identidad nueva en cada lanzamiento.
+- Pruebas de humo (`-m integration`) contra la página pública de campañas de seguridad de la
+  SIC (`co.recalls`, permitida por su `robots.txt`): **2/2 OK**. Carga la página con el mismo
+  HTML que Chromium (155.056 bytes en ambos).
+- Auditoría: capturas OK, PDF no (esperado).
+- `OPENQUERY_CAMOUFOX_OS=linux` elimina el `LeakWarning` de canvas/WebGL.
+
+Probado sin red:
+
+- `tests/test_browser_camoufox.py`: selección global / por fuente / explícita, caída cuando
+  falta el paquete, el binario o el modelo, cierre del navegador ante excepciones, opciones de
+  lanzamiento contrastadas con la firma real de `camoufox.utils.launch_options`, separación
+  de credenciales del proxy, y que no se llama al auto-CAPTCHA.
 - Los tests existentes de `BrowserManager` siguen pasando sin cambios.
 
-No probado (el entorno no permitía descargar el binario: `camoufox fetch` → 403 de
-`api.github.com`):
+Salvedades de la prueba:
 
-- Lanzar Camoufox de verdad y navegar.
-- La prueba de humo contra `co.recalls`.
-- Que Camoufox desbloquee alguna de las fuentes candidatas.
-- `headless=virtual`, `geoip`, `humanize`, proxy y Docker.
+- El zip del navegador se descargó directamente de la URL del release y se instaló con el
+  instalador del propio paquete, porque `api.github.com` no era accesible. Por eso **no se
+  verificó su sha256** contra el publicado (sha256 del fichero descargado:
+  `3f2eb1d0451fa58e45e43e55f5e6181565069791ae60c0574f0ceb1f01341c33`). El modelo `fpgen` sí
+  se verificó (lo hace el paquete).
+- Para atravesar el proxy con inspección TLS del entorno se añadieron sus CAs a la política
+  `Certificates.Install` del navegador instalado (sólo en ese contenedor; nada en el repo).
+- El backend por defecto se comparó con el Chromium preinstalado del entorno y Playwright
+  normal, no con Patchright (su binario no estaba instalado).
+- `co.recalls` devuelve **0 campañas con ambos motores**: su parser ya no encaja con la página
+  actual. Es un fallo previo, ajeno a este cambio, y por eso la prueba de humo no comprueba
+  el número de campañas.
 
-La documentación de `camoufox.com` tampoco era accesible; lo aquí descrito sale del README de
-GitHub, la descripción en PyPI y el código del wheel 0.5.9.
+No probado:
+
+- Que Camoufox desbloquee alguna de las fuentes candidatas (no se consultó ninguna).
+- `headless=virtual`, `geoip`, `humanize`, `OPENQUERY_PROXY_URL` y la imagen Docker.
+
+La documentación de `camoufox.com` no era accesible; lo aquí descrito sale del README de
+GitHub, la descripción en PyPI, el código del wheel 0.5.9 y las pruebas anteriores.
 
 ### Prueba de humo manual
 
-Consulta `co.recalls` (campañas de seguridad de la SIC: página pública, sin CAPTCHA, sin login,
-sin datos personales; una sola petición, límite de la fuente 5 rpm):
+Carga la página de campañas de seguridad de la SIC (pública, sin CAPTCHA, sin login, sin datos
+personales; dos peticiones en total, límite de la fuente 5 rpm):
 
 ```bash
 uv sync --extra dev --extra camoufox
 uv run camoufox fetch
-uv run pytest -m integration tests/test_browser_camoufox.py -v
+uv run pytest -m integration tests/test_browser_camoufox.py -v   # fija el SO del host
 ```

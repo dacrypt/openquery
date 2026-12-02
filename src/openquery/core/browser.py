@@ -120,9 +120,9 @@ def _get_sync_playwright():
 def _get_camoufox() -> Any | None:
     """Get the sync ``Camoufox`` launcher, or None if it is not usable.
 
-    Returns None when the optional extra is missing or when the browser binary
-    has not been downloaded (``camoufox fetch``) — a query must never trigger
-    a surprise multi-hundred-MB download.
+    Returns None when the optional extra is missing, or when the browser binary
+    (~1.3 GB download) or the pinned fingerprint model have not been fetched
+    with ``camoufox fetch`` — a query must never trigger a surprise download.
     """
     try:
         from camoufox.sync_api import Camoufox
@@ -139,6 +139,15 @@ def _get_camoufox() -> Any | None:
         except Exception as e:
             logger.debug("Camoufox browser binary not available: %s", e)
             return None
+    try:
+        from camoufox.fpgen_model import is_pinned
+
+        if not is_pinned():
+            logger.debug("Camoufox fingerprint model not downloaded")
+            return None
+    except Exception as e:
+        logger.debug("Camoufox fingerprint model check failed: %s", e)
+        return None
     return Camoufox
 
 
@@ -375,6 +384,8 @@ class BrowserManager:
         if self._headless and settings.camoufox_headless.strip().lower() == "virtual":
             headless = "virtual"  # headed Firefox on Xvfb (Linux only)
         kwargs: dict[str, Any] = {"headless": headless}
+        if settings.camoufox_os.strip():
+            kwargs["os"] = settings.camoufox_os.strip().lower()
         if settings.camoufox_humanize:
             kwargs["humanize"] = True
         if settings.camoufox_geoip:

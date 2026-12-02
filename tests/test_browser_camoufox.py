@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import sys
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -25,6 +26,7 @@ _ENV_VARS = (
     "OPENQUERY_CAMOUFOX_HUMANIZE",
     "OPENQUERY_CAMOUFOX_GEOIP",
     "OPENQUERY_CAMOUFOX_HEADLESS",
+    "OPENQUERY_CAMOUFOX_OS",
     "OPENQUERY_PROXY_URL",
 )
 
@@ -69,6 +71,7 @@ class TestSettings:
         assert settings.camoufox_humanize is False
         assert settings.camoufox_geoip is False
         assert settings.camoufox_headless == ""
+        assert settings.camoufox_os == ""
 
     def test_env_override(self, monkeypatch):
         monkeypatch.setenv("OPENQUERY_BROWSER_BACKEND", "camoufox")
@@ -139,10 +142,12 @@ class TestCamoufoxKwargs:
         monkeypatch.setenv("OPENQUERY_CAMOUFOX_HUMANIZE", "true")
         monkeypatch.setenv("OPENQUERY_CAMOUFOX_GEOIP", "true")
         monkeypatch.setenv("OPENQUERY_CAMOUFOX_HEADLESS", "virtual")
+        monkeypatch.setenv("OPENQUERY_CAMOUFOX_OS", "Linux")
         monkeypatch.setenv("OPENQUERY_PROXY_URL", "http://u:p@proxy.example.com:8080")
         kwargs = BrowserManager(country="CO")._build_camoufox_kwargs()
         assert kwargs == {
             "headless": "virtual",
+            "os": "linux",
             "humanize": True,
             "geoip": True,
             "locale": "es-CO",
@@ -240,6 +245,7 @@ class TestCamoufoxContract:
 
         monkeypatch.setenv("OPENQUERY_CAMOUFOX_HUMANIZE", "true")
         monkeypatch.setenv("OPENQUERY_CAMOUFOX_GEOIP", "true")
+        monkeypatch.setenv("OPENQUERY_CAMOUFOX_OS", "linux")
         monkeypatch.setenv("OPENQUERY_PROXY_URL", "http://u:p@proxy.example.com:8080")
         kwargs = BrowserManager(country="CO")._build_camoufox_kwargs()
         params = inspect.signature(utils.launch_options).parameters
@@ -260,19 +266,45 @@ class TestCamoufoxContract:
         monkeypatch.setattr(pkgman, "camoufox_path", _missing)
         assert browser_mod._get_camoufox() is None
 
+    def test_get_camoufox_none_without_fingerprint_model(self, monkeypatch):
+        pkgman = pytest.importorskip("camoufox.pkgman")
+        fpgen_model = pytest.importorskip("camoufox.fpgen_model")
+        monkeypatch.delenv("CAMOUFOX_EXECUTABLE_PATH", raising=False)
+        monkeypatch.setattr(pkgman, "camoufox_path", lambda download_if_missing=True: "/x")
+        monkeypatch.setattr(fpgen_model, "is_pinned", lambda: False)
+        assert browser_mod._get_camoufox() is None
+
 
 @pytest.mark.integration
 class TestCamoufoxSmoke:
-    """Manual smoke test: ``uv run pytest -m integration tests/test_browser_camoufox.py``.
+    """Manual smoke tests: ``uv run pytest -m integration tests/test_browser_camoufox.py``.
 
-    Needs ``pip install "openquery[camoufox]"`` and ``camoufox fetch``. Queries
-    co.recalls (SIC vehicle recalls): public page, no CAPTCHA, no login, no
-    personal data. One request, well under the source's 5 rpm limit.
+    Need ``pip install "openquery[camoufox]"`` and ``camoufox fetch``. They load the
+    co.recalls page (SIC vehicle safety campaigns): public, allowed by the site's
+    robots.txt, no CAPTCHA, no login, no personal data. Two requests in total, well
+    under the source's 5 rpm limit.
     """
 
-    def test_co_recalls_with_camoufox(self, monkeypatch):
+    @pytest.fixture(autouse=True)
+    def _require_camoufox(self, monkeypatch):
         if browser_mod._get_camoufox() is None:
             pytest.skip("Camoufox not installed: pip install 'openquery[camoufox]'; camoufox fetch")
+        # Claim the host's OS so Camoufox does not add canvas/WebGL noise (docs/camoufox.md).
+        host_os = {"darwin": "macos", "win32": "windows"}.get(sys.platform, "linux")
+        monkeypatch.setenv("OPENQUERY_CAMOUFOX_OS", host_os)
+
+    def test_sic_page_loads_with_camoufox(self):
+        from openquery.sources.co.recalls import SIC_URL
+
+        bm = BrowserManager(backend="camoufox", timeout=60.0)
+        with bm.page(SIC_URL) as page:
+            assert bm._active_backend == BACKEND_CAMOUFOX
+            assert "Campañas de seguridad" in page.title()
+            assert page.evaluate("navigator.webdriver") is False
+            # textContent, not innerText: Firefox omits <option> text from innerText.
+            assert page.evaluate("document.body.textContent.length") > 10_000
+
+    def test_co_recalls_with_camoufox(self, monkeypatch):
         from openquery.sources.base import DocumentType, QueryInput
         from openquery.sources.co.recalls import RecallsSource
 
@@ -280,7 +312,14 @@ class TestCamoufoxSmoke:
         with source_scope("co.recalls"):
             assert resolve_backend() == BACKEND_CAMOUFOX
             result = RecallsSource(timeout=60.0).query(
-                QueryInput(document_type=DocumentType.CUSTOM, extra={"marca": "TESLA"})
+                QueryInput(
+                    document_type=DocumentType.CUSTOM,
+                    document_number="TESLA",
+                    extra={"marca": "TESLA"},
+                )
             )
+        # The query completing proves the page loaded (the source raises on an empty
+        # page). The count is not asserted: co.recalls' parser currently returns 0
+        # campaigns on both Chromium and Camoufox (pre-existing, unrelated issue).
         assert result.marca == "TESLA"
         assert result.total_campanias >= 0

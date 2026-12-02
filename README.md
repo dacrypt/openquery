@@ -460,6 +460,7 @@ All settings use environment variables with the `OPENQUERY_` prefix:
 | `OPENQUERY_CAMOUFOX_HUMANIZE` | `false` | Camoufox: human-like cursor movement |
 | `OPENQUERY_CAMOUFOX_GEOIP` | `false` | Camoufox: match locale/timezone to the exit IP |
 | `OPENQUERY_CAMOUFOX_HEADLESS` | _(none)_ | Camoufox: `virtual` runs headed Firefox on Xvfb (Linux) |
+| `OPENQUERY_CAMOUFOX_OS` | _(none)_ | Camoufox: identity OS (`linux`, `windows`, `macos`); match the host to avoid canvas noise |
 | `OPENQUERY_RATE_LIMIT_DEFAULT_RPM` | `10` | Default requests per minute per source |
 | `OPENQUERY_LOG_LEVEL` | `INFO` | Logging level |
 | `TWO_CAPTCHA_API_KEY` | _(none)_ | 2captcha.com API key (paid fallback) |
