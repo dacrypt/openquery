@@ -48,6 +48,7 @@ Changelog = "https://github.com/dacrypt/openquery/blob/main/CHANGELOG.md"
 serve = ["fastapi>=0.115", "uvicorn[standard]>=0.34"]
 redis = ["redis[hiredis]>=5.2"]
 captcha = ["2captcha-python>=1.5"]
+camoufox = ["camoufox[geoip]>=0.5.9"]
 trocr = ["transformers>=4.40", "torch>=2.0", "sentencepiece>=0.2"]
 huggingface = ["huggingface_hub>=0.25"]
 passport = ["passporteye>=2.1"]

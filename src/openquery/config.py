@@ -45,6 +45,17 @@ class Settings(BaseSettings):
     # Browser
     browser_headless: bool = True
     browser_timeout: float = 60.0
+    browser_backend: str = "patchright"  # patchright (default), camoufox (optional extra)
+    # Per-source backend, e.g. "co.adres=camoufox,co.rethus=camoufox"
+    browser_backend_overrides: str = ""
+
+    # Camoufox backend (only used when selected; see docs/camoufox.md)
+    camoufox_humanize: bool = False  # human-like cursor movement
+    camoufox_geoip: bool = False  # match locale/timezone to the exit IP (needs geoip extra)
+    camoufox_headless: str = ""  # "virtual" = headed Firefox on Xvfb (Linux servers)
+    # Identity OS: "linux"/"windows"/"macos"; empty = Camoufox's real-world mix.
+    # Matching the host OS avoids canvas/WebGL noise (see docs/camoufox.md).
+    camoufox_os: str = ""
 
     # Proxy — residential/rotating proxy for WAF bypass
     proxy_url: str = ""  # e.g. http://user:pass@proxy.example.com:8080

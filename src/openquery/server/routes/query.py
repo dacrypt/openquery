@@ -92,13 +92,16 @@ async def query(req: QueryRequest) -> QueryResponse:
 
     # Execute query
     try:
-        result = src.query(
-            QueryInput(
-                document_type=req.document_type,
-                document_number=req.document_number,
-                audit=req.audit,
+        from openquery.core.browser import source_scope
+
+        with source_scope(req.source):
+            result = src.query(
+                QueryInput(
+                    document_type=req.document_type,
+                    document_number=req.document_number,
+                    audit=req.audit,
+                )
             )
-        )
         data = result.model_dump(mode="json")
 
         # Extract audit record if present

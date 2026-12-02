@@ -279,6 +279,17 @@ Playwright browsers are required for web scraping:
 playwright install chromium
 ```
 
+Optional: [Camoufox](https://github.com/daijro/camoufox) (hardened Firefox) can be used as an
+alternative browser backend for sources whose WAF rejects the default Chromium. It is opt-in and
+falls back to the default backend when not installed — see [docs/camoufox.md](docs/camoufox.md):
+
+```bash
+pip install "openquery[camoufox]"
+camoufox fetch
+OPENQUERY_BROWSER_BACKEND_OVERRIDES="co.recalls=camoufox" \
+  openquery query co.recalls --custom marca --extra '{"marca": "TESLA"}'
+```
+
 ### CAPTCHA Engines (pick one or more)
 
 OpenQuery auto-detects installed OCR engines and builds an optimal solver chain:
@@ -444,6 +455,12 @@ All settings use environment variables with the `OPENQUERY_` prefix:
 | `OPENQUERY_REDIS_URL` | `redis://localhost:6379/0` | Redis connection URL |
 | `OPENQUERY_BROWSER_HEADLESS` | `true` | Run browser in headless mode |
 | `OPENQUERY_BROWSER_TIMEOUT` | `30.0` | Browser operation timeout in seconds |
+| `OPENQUERY_BROWSER_BACKEND` | `patchright` | Browser backend: `patchright` or `camoufox` (optional extra) |
+| `OPENQUERY_BROWSER_BACKEND_OVERRIDES` | _(none)_ | Per-source backend, e.g. `co.adres=camoufox,co.simit=patchright` |
+| `OPENQUERY_CAMOUFOX_HUMANIZE` | `false` | Camoufox: human-like cursor movement |
+| `OPENQUERY_CAMOUFOX_GEOIP` | `false` | Camoufox: match locale/timezone to the exit IP |
+| `OPENQUERY_CAMOUFOX_HEADLESS` | _(none)_ | Camoufox: `virtual` runs headed Firefox on Xvfb (Linux) |
+| `OPENQUERY_CAMOUFOX_OS` | _(none)_ | Camoufox: identity OS (`linux`, `windows`, `macos`); match the host to avoid canvas noise |
 | `OPENQUERY_RATE_LIMIT_DEFAULT_RPM` | `10` | Default requests per minute per source |
 | `OPENQUERY_LOG_LEVEL` | `INFO` | Logging level |
 | `TWO_CAPTCHA_API_KEY` | _(none)_ | 2captcha.com API key (paid fallback) |
