@@ -51,7 +51,7 @@ class AdresSource(BaseSource):
             country="CO",
             url=ADRES_URL,
             supported_inputs=[DocumentType.CEDULA, DocumentType.NIT, DocumentType.PASSPORT],
-            requires_captcha=False,
+            requires_captcha=True,
             requires_browser=True,
             rate_limit_rpm=10,
         )

@@ -3433,7 +3433,7 @@
       "official_url": "https://aplicaciones.adres.gov.co/BDUA_Internet/Pages/ConsultarAfiliadoWeb_2.aspx",
       "url": "https://aplicaciones.adres.gov.co/BDUA_Internet/Pages/ConsultarAfiliadoWeb_2.aspx",
       "requires_browser": true,
-      "requires_captcha": false,
+      "requires_captcha": true,
       "supported_inputs": [
         "cedula",
         "nit",

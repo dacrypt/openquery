@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `co.adres` — `SourceMeta.requires_captcha` is now `True`; the BDUA page embeds a reCAPTCHA (`g-recaptcha` widget + `recaptchaToken` field, verified 2026-12-02) that the source already solves via `solve_page_captchas`. Updated `docs/americas-source-inventory.json` and `docs/sources.md`.
+
 ## [0.9.0] - 2026-04-03
 
 ### Added

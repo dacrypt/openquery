@@ -156,6 +156,7 @@ class TestAdresSource:
         assert DocumentType.CEDULA in meta.supported_inputs
         assert DocumentType.PASSPORT in meta.supported_inputs
         assert meta.requires_browser is True
+        assert meta.requires_captcha is True
 
     def test_unsupported_doc_type(self):
         from openquery.sources.co.adres import AdresSource

@@ -139,7 +139,7 @@ openquery query co.policia --cedula 12345678
 
 Previously queried ADRES for health system enrollment status. This source is currently non-functional due to WAF blocking.
 
-**Requirements:** None
+**Requirements:** Browser (Playwright) + CAPTCHA solver — the page embeds a reCAPTCHA (`g-recaptcha` widget / `recaptchaToken` field), handled via `solve_page_captchas` (see [CAPTCHA Guide](captcha.md))
 
 ---
 
