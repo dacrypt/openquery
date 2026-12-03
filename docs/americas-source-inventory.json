@@ -4938,8 +4938,8 @@
       "region_phase": "americas",
       "official_name": "Impuesto Vehicular — Atlántico",
       "display_name": "Impuesto Vehicular — Atlántico",
-      "official_url": "https://portalimpuestos.atlantico.gov.co/",
-      "url": "https://portalimpuestos.atlantico.gov.co/",
+      "official_url": "https://portalimpuestos.atlantico.gov.co/apps/vehiculos/consulta",
+      "url": "https://portalimpuestos.atlantico.gov.co/apps/vehiculos/consulta",
       "requires_browser": true,
       "requires_captcha": true,
       "supported_inputs": [
@@ -5000,8 +5000,8 @@
       "region_phase": "americas",
       "official_name": "Impuesto Vehicular — Bolívar",
       "display_name": "Impuesto Vehicular — Bolívar",
-      "official_url": "https://impuestos.bolivar.gov.co/",
-      "url": "https://impuestos.bolivar.gov.co/",
+      "official_url": "https://impuestos.bolivar.gov.co/gobol_web/liquidaciones",
+      "url": "https://impuestos.bolivar.gov.co/gobol_web/liquidaciones",
       "requires_browser": true,
       "requires_captcha": false,
       "supported_inputs": [
@@ -5031,8 +5031,8 @@
       "region_phase": "americas",
       "official_name": "Impuesto Vehicular — Boyacá (SIVER)",
       "display_name": "Impuesto Vehicular — Boyacá (SIVER)",
-      "official_url": "https://vehiculos.boyaca.gov.co/siver-v-boyaca/redirect/",
-      "url": "https://vehiculos.boyaca.gov.co/siver-v-boyaca/redirect/",
+      "official_url": "https://vehiculos.boyaca.gov.co/siver-v-boyaca/liquidacionweb/primeraa.php",
+      "url": "https://vehiculos.boyaca.gov.co/siver-v-boyaca/liquidacionweb/primeraa.php",
       "requires_browser": true,
       "requires_captcha": false,
       "supported_inputs": [
@@ -5062,10 +5062,10 @@
       "region_phase": "americas",
       "official_name": "Impuesto Vehicular — Caldas",
       "display_name": "Impuesto Vehicular — Caldas",
-      "official_url": "https://vehiculos.caldas.gov.co/web/",
-      "url": "https://vehiculos.caldas.gov.co/web/",
+      "official_url": "https://rentas.caldas.gov.co/",
+      "url": "https://rentas.caldas.gov.co/",
       "requires_browser": true,
-      "requires_captcha": false,
+      "requires_captcha": true,
       "supported_inputs": [
         "placa"
       ],
@@ -5155,10 +5155,10 @@
       "region_phase": "americas",
       "official_name": "Impuesto Vehicular — Meta",
       "display_name": "Impuesto Vehicular — Meta",
-      "official_url": "https://impuestovehicular.meta.gov.co/",
-      "url": "https://impuestovehicular.meta.gov.co/",
+      "official_url": "https://impuestovehicular.meta.gov.co/portal-meta/",
+      "url": "https://impuestovehicular.meta.gov.co/portal-meta/",
       "requires_browser": true,
-      "requires_captcha": false,
+      "requires_captcha": true,
       "supported_inputs": [
         "placa"
       ],
@@ -5186,10 +5186,10 @@
       "region_phase": "americas",
       "official_name": "Impuesto Vehicular — Nariño",
       "display_name": "Impuesto Vehicular — Nariño",
-      "official_url": "https://impuestovehicular.narino.gov.co/",
-      "url": "https://impuestovehicular.narino.gov.co/",
+      "official_url": "https://impuestovehicular.narino.gov.co/portal-narino/",
+      "url": "https://impuestovehicular.narino.gov.co/portal-narino/",
       "requires_browser": true,
-      "requires_captcha": false,
+      "requires_captcha": true,
       "supported_inputs": [
         "placa"
       ],
@@ -5248,10 +5248,10 @@
       "region_phase": "americas",
       "official_name": "Impuesto Vehicular — Risaralda",
       "display_name": "Impuesto Vehicular — Risaralda",
-      "official_url": "https://vehiculos.risaralda.gov.co/",
-      "url": "https://vehiculos.risaralda.gov.co/",
+      "official_url": "https://vehiculos.risaralda.gov.co/impuestosweb",
+      "url": "https://vehiculos.risaralda.gov.co/impuestosweb",
       "requires_browser": true,
-      "requires_captcha": false,
+      "requires_captcha": true,
       "supported_inputs": [
         "placa"
       ],
@@ -5282,7 +5282,7 @@
       "official_url": "https://iuva.syc.com.co/santander",
       "url": "https://iuva.syc.com.co/santander",
       "requires_browser": true,
-      "requires_captcha": false,
+      "requires_captcha": true,
       "supported_inputs": [
         "placa"
       ],
@@ -5310,8 +5310,8 @@
       "region_phase": "americas",
       "official_name": "Impuesto Vehicular — Tolima (SIVER)",
       "display_name": "Impuesto Vehicular — Tolima (SIVER)",
-      "official_url": "https://aplicativosenlinea.net/sivervtolima/redirect/",
-      "url": "https://aplicativosenlinea.net/sivervtolima/redirect/",
+      "official_url": "https://aplicativosenlinea.net/sivervtolima/liquidacionweb/primeraa.php",
+      "url": "https://aplicativosenlinea.net/sivervtolima/liquidacionweb/primeraa.php",
       "requires_browser": true,
       "requires_captcha": false,
       "supported_inputs": [
@@ -5341,10 +5341,10 @@
       "region_phase": "americas",
       "official_name": "Impuesto Vehicular — Valle del Cauca",
       "display_name": "Impuesto Vehicular — Valle del Cauca",
-      "official_url": "https://www.vehiculosvalle.com.co/",
-      "url": "https://www.vehiculosvalle.com.co/",
+      "official_url": "https://www.vehiculosvalle.com.co/impuestosweb",
+      "url": "https://www.vehiculosvalle.com.co/impuestosweb",
       "requires_browser": true,
-      "requires_captcha": false,
+      "requires_captcha": true,
       "supported_inputs": [
         "placa"
       ],
