@@ -145,3 +145,28 @@ Include test pass counts when relevant: `— 43/43 OK`
 - `src/openquery/core/audit.py` — AuditCollector (screenshots, network, PDF evidence)
 - `src/openquery/config.py` — Settings class (all env vars: OPENQUERY_*)
 - `docs/adding-sources.md` — Detailed guide for new source plugins
+
+<!-- REGLAIA v1 (23-12-2026): texto común a todos los repos; si cambia, cambia en todos. -->
+## Seguridad: los chats de IA no tienen acceso propio a datos de usuarios
+
+**Restricción de diseño, sin excepciones implícitas.** Vale para todo producto con chat o agente
+de IA, de cara a clientes o interno, y para todo acceso interno, de agentes o de personas: nadie
+llega a los datos de un cliente o usuario (cuentas, datos personales, claves) sin que esa persona
+se autentique o conecte su propia cuenta.
+
+Un chat o agente solo lee o cambia datos de una persona después de que ella se autentique (inicio
+de sesión, OAuth con PKCE o una clave de API suya), y lo hace con el token de esa persona: limitado
+a sus datos y permisos, con caducidad y revocable. El permiso lo comprueba el servidor de los datos
+en cada llamada, nunca el modelo. Prohibido: darle una clave global, de servicio o de
+administrador; reenviarle a otro servicio el token que recibió; decidir permisos en el prompt;
+aceptar como identidad un nombre, correo, teléfono o documento escrito en el chat; y poner claves o
+secretos en su contexto, sus respuestas o sus registros. Sin autenticación, solo información pública.
+
+Fuentes: OWASP Top 10 LLM 2025 —
+[LLM02](https://genai.owasp.org/llmrisk/llm022025-sensitive-information-disclosure/),
+[LLM06](https://genai.owasp.org/llmrisk/llm062025-excessive-agency/),
+[LLM07](https://genai.owasp.org/llmrisk/llm072025-system-prompt-leakage/)—;
+[autorización de MCP](https://modelcontextprotocol.io/specification/2025-11-25/basic/authorization);
+[RFC 6749](https://www.rfc-editor.org/rfc/rfc6749), [RFC 7636](https://www.rfc-editor.org/rfc/rfc7636),
+[RFC 8707](https://www.rfc-editor.org/rfc/rfc8707) y [RFC 9700](https://www.rfc-editor.org/rfc/rfc9700).
+<!-- /REGLAIA -->
